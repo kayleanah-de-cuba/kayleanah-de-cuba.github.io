@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Erzeugt kayleanah-de-cuba.vcf (und optional profil.jpg) aus daten.json.
+"""Builds index.html and kayleanah-de-cuba.vcf from data.json, the documents/ folder and an optional photo.
 
-  python3 build.py                          # nur vCard neu bauen
-  python3 build.py FOTO.jpg                 # mittiges Quadrat zuschneiden, dann vCard bauen
-  python3 build.py FOTO.jpg X:Y:KANTE       # eigenes Quadrat (Pixel im Original)
+  python3 build.py                          # rebuild page and contact file
+  python3 build.py FOTO.jpg                 # crop a centred square from the photo, then rebuild
+  python3 build.py FOTO.jpg X:Y:KANTE       # own square (pixels in the original)
 
-Zuschnitt läuft über ffmpeg (Quadrat, 480 px, JPEG).
+Cropping uses ffmpeg (square, 480 px, JPEG).
 """
 import base64
 import html
@@ -29,7 +29,7 @@ def foto_zuschneiden(quelle: Path, ausschnitt: str | None = None) -> None:
         quadrat = f"crop={kante}:{kante}:{x}:{y}"
     else:
         quadrat = "crop='min(iw,ih)':'min(iw,ih)'"
-    # Qualität schrittweise senken, bis das Foto klein genug für die vCard ist
+    # lower the quality step by step until the photo is small enough for the contact file
     for q in (3, 5, 7, 9, 12):
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", str(quelle),
@@ -48,7 +48,7 @@ def foto_zuschneiden(quelle: Path, ausschnitt: str | None = None) -> None:
 
 
 def jpeg_bereinigen(jpeg: bytes) -> bytes:
-    """Entfernt Metadaten-Segmente (APP1–APP15, z. B. EXIF/ICC, und COM); JFIF-Kopf (APP0) und Bilddaten bleiben.
+    """Removes metadata segments (EXIF/ICC/comments); the JFIF header and the image data stay.
 
     Manche vCard-Importe sind bei eingebetteten Fotos empfindlich; ein schlichtes Baseline-JPEG ist am sichersten.
     """
@@ -59,7 +59,7 @@ def jpeg_bereinigen(jpeg: bytes) -> bytes:
         if jpeg[i] != 0xFF:
             raise ValueError(f"unerwartetes Byte an Position {i}")
         marker = jpeg[i + 1]
-        if marker == 0xDA:  # Start of Scan: Rest sind Bilddaten
+        if marker == 0xDA:  # start of scan: the rest is image data
             raus += jpeg[i:]
             break
         laenge = int.from_bytes(jpeg[i + 2:i + 4], "big")
@@ -75,12 +75,12 @@ def escape(wert: str) -> str:
 
 
 def falten(zeile: str) -> str:
-    """vCard-Line-Folding: max. 75 Oktette pro Zeile, Fortsetzung mit Leerzeichen."""
+    """vCard line folding: at most 75 octets per line, continuation lines start with a space."""
     roh = zeile.encode("utf-8")
     teile, start, breite = [], 0, 75
     while start < len(roh):
         ende = min(start + breite, len(roh))
-        # nicht mitten in einem UTF-8-Zeichen trennen
+        # never split inside a UTF-8 character
         while ende < len(roh) and (roh[ende] & 0xC0) == 0x80:
             ende -= 1
         teile.append(roh[start:ende].decode("utf-8"))
@@ -92,17 +92,17 @@ def vcard_bauen(d: dict) -> str:
     zeilen = [
         "BEGIN:VCARD",
         "VERSION:3.0",
-        f"N:{escape(d['nachname'])};{escape(d['vorname'])};;;",
-        f"FN:{escape(d['vorname'] + ' ' + d['nachname'])}",
-        f"TITLE:{escape(d['titel'])}",
-        f"TEL;TYPE=CELL,VOICE:{d['telefon']}",
+        f"N:{escape(d['last_name'])};{escape(d['first_name'])};;;",
+        f"FN:{escape(d['first_name'] + ' ' + d['last_name'])}",
+        f"TITLE:{escape(d['title'])}",
+        f"TEL;TYPE=CELL,VOICE:{d['phone']}",
         f"EMAIL;TYPE=INTERNET,PREF:{d['email']}",
-        # bewusst kein URL-Feld: iOS zeigte LinkedIn sonst doppelt (Homepage + Social-Profil)
-        # iOS zeigt den TYPE-Wert als Dienstnamen an, daher „LinkedIn“ mit großem L
+        # deliberately no URL field: iOS would show LinkedIn twice (homepage + social profile)
+        # iOS shows the TYPE value as the service name, hence capital L in LinkedIn
         f"X-SOCIALPROFILE;TYPE=LinkedIn;x-user={d['linkedin'].rstrip('/').rsplit('/', 1)[-1]}:{d['linkedin']}",
     ]
-    if d.get("notiz"):
-        zeilen.append(f"NOTE:{escape(chr(10).join(d['notiz']))}")
+    if d.get("note"):
+        zeilen.append(f"NOTE:{escape(chr(10).join(d['note']))}")
     if FOTO.exists():
         b64 = base64.b64encode(jpeg_bereinigen(FOTO.read_bytes())).decode("ascii")
         zeilen.append(f"PHOTO;ENCODING=b;TYPE=JPEG:{b64}")
@@ -110,11 +110,19 @@ def vcard_bauen(d: dict) -> str:
     return "".join(falten(z) + "\r\n" for z in zeilen)
 
 
-ORDNER = HIER / "dokumente"
+ORDNER = HIER / "documents"
+
+
+def hexfarbe(wert, standard: str) -> str:
+    """Accepts colours like #aabbcc or #abc; anything else falls back to the default."""
+    w = str(wert or "").strip()
+    if re.fullmatch(r"#[0-9a-fA-F]{3}", w):
+        w = "#" + "".join(c * 2 for c in w[1:])
+    return w.upper() if re.fullmatch(r"#[0-9a-fA-F]{6}", w) else standard
 
 
 def anzeige(name: str) -> str:
-    """Zeigt den Namen ohne Sortierzahl ("1_Zeugnisse" wird "Zeugnisse") und ohne Endung."""
+    """Shows a name without the sort number ("1_Certificates" becomes "Certificates")."""
     return re.sub(r"^\d+[_ .-]+", "", name)
 
 
@@ -135,7 +143,7 @@ def doku_html(ordner: Path, tiefe: int = 0) -> str:
 
 
 def seite_bauen(d: dict) -> None:
-    name = f"{d['vorname']} {d['nachname']}".strip()
+    name = f"{d['first_name']} {d['last_name']}".strip()
     n = html.escape(name)
     teile = name.split()
     initialen = (teile[0][0] + teile[-1][0]).upper() if teile else "?"
@@ -143,18 +151,18 @@ def seite_bauen(d: dict) -> None:
         bild = f'<img class="portrait" src="profil.jpg?v={FOTO.stat().st_size}" alt="Portrait of {n}" width="140" height="140">'
     else:
         bild = f'<div class="portrait initialen" role="img" aria-label="{n}">{html.escape(initialen)}</div>'
-    tel = re.sub(r"[^\d+]", "", d.get("telefon", ""))
+    tel = re.sub(r"[^\d+]", "", d.get("phone", ""))
     zeilen = []
-    if d.get("telefon"):
-        zeilen.append(f'<li><a href="tel:{tel}"><span>Phone</span>{html.escape(d["telefon"])}</a></li>')
+    if d.get("phone"):
+        zeilen.append(f'<li><a href="tel:{tel}"><span>Phone</span>{html.escape(d["phone"])}</a></li>')
     if d.get("email"):
         zeilen.append(f'<li><a href="mailto:{html.escape(d["email"])}"><span>Email</span>{html.escape(d["email"])}</a></li>')
     knoepfe = [f'<a class="knopf speichern" href="{VCF.name}?v={int(VCF.stat().st_mtime)}">Save contact</a>']
     if d.get("linkedin"):
         knoepfe.append(f'<a class="knopf linkedin" href="{html.escape(d["linkedin"])}" rel="noopener">Connect on LinkedIn</a>')
-    titel = f'<p class="titel">{html.escape(d["titel"])}</p>' if d.get("titel") else ""
+    titel = f'<p class="titel">{html.escape(d["title"])}</p>' if d.get("title") else ""
     doku = doku_html(ORDNER) if ORDNER.is_dir() else ""
-    doku = f'<section class="dokumente"><h2>Documents</h2>{doku}</section>' if doku else ""
+    doku = f'<section class="documents"><h2>Documents</h2>{doku}</section>' if doku else ""
     block = f"""  {bild}
 
   <h1>{n}</h1>
@@ -170,7 +178,13 @@ def seite_bauen(d: dict) -> None:
   {doku}
 """
     t = (HIER / "index.template.html").read_text(encoding="utf-8")
-    t = re.sub(r"<!--KARTE-START-->.*?<!--KARTE-ENDE-->", lambda _: block, t, flags=re.S).replace("<!--NAME-->", n)
+    farben = d.get("colors", {})
+    bg = hexfarbe(farben.get("background"), "#0E0F12")
+    fg = hexfarbe(farben.get("text"), "#EDEEF0")
+    rgb = ", ".join(str(int(fg[i:i + 2], 16)) for i in (1, 3, 5))
+    t = re.sub(r"<!--KARTE-START-->.*?<!--KARTE-ENDE-->", lambda _: block, t, flags=re.S)
+    for k, v in {"<!--NAME-->": n, "<!--INITIALS-->": html.escape(initialen), "<!--BG-->": bg, "<!--FG-->": fg, "<!--FGRGB-->": rgb, "<!--BGRAW-->": bg[1:], "<!--FGRAW-->": fg[1:]}.items():
+        t = t.replace(k, v)
     (HIER / "index.html").write_text(t, encoding="utf-8")
 
 
@@ -178,14 +192,14 @@ def main() -> None:
     if len(sys.argv) > 1:
         foto_zuschneiden(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None)
     else:
-        for f in sorted(HIER.glob("foto.*")):
+        for f in sorted(HIER.glob("photo.*")):
             if f.suffix.lower() in (".jpg", ".jpeg", ".png"):
                 foto_zuschneiden(f)
                 break
-    daten = json.loads((HIER / "daten.json").read_text(encoding="utf-8"))
+    daten = json.loads((HIER / "data.json").read_text(encoding="utf-8"))
     VCF.write_bytes(vcard_bauen(daten).encode("utf-8"))
     seite_bauen(daten)
-    print(f"{VCF.name}: {VCF.stat().st_size // 1024} KB, Foto: {'ja' if FOTO.exists() else 'nein'}")
+    print(f"{VCF.name}: {VCF.stat().st_size // 1024} KB, photo: {'yes' if FOTO.exists() else 'no'}")
 
 
 if __name__ == "__main__":

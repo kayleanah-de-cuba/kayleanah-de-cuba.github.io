@@ -1,8 +1,10 @@
-# Kontaktseite Kayleanah de Cuba
+# Digital business card
 
-Statische Kontaktseite für eine NFC-Karte: Kontakt speichern (vCard), Anruf, Mail, LinkedIn.
-Kein Tracking, keine externen Anfragen (Schrift liegt in `fonts/`).
+Static contact page for an NFC card: save contact, call, email, LinkedIn and a documents section. No tracking, no external requests.
 
-- `index.html`: die Seite. `daten.json`: Name, Telefon, Mail, LinkedIn.
-- `python3 build.py` erzeugt `kayleanah-de-cuba.vcf`; mit Foto: `python3 build.py foto.jpg` (braucht ffmpeg), dann in `index.html` den Initialen-Kreis durch `<img class="portrait" src="profil.jpg" ...>` ersetzen.
-- Bei jeder vCard-Änderung `?v=` am Link in `index.html` erhöhen (Cache).
+- `data.json`: name, phone, email, LinkedIn, an optional title line and the two colours. Edit this file in the browser.
+- `documents/`: your folders and files. Folders become sections on the card.
+- `photo.jpg` (or `photo.png`): upload it to the main folder; it is cropped to a round portrait automatically.
+- `build.py`, `index.template.html`: the builder. Do not edit; the automatic rebuild runs them after every change.
+
+See the guide PDF for step-by-step instructions.
