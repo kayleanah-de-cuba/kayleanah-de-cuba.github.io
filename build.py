@@ -188,6 +188,53 @@ def seite_bauen(d: dict) -> None:
     (HIER / "index.html").write_text(t, encoding="utf-8")
 
 
+def lenient_json(text: str) -> dict:
+    """Reads data.json with // comment lines and forgiving trailing commas, and explains mistakes in plain words."""
+    out, i, n, in_str = [], 0, len(text), False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1]); i += 1
+            elif c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True; out.append(c)
+        elif c == "/" and text[i:i + 2] == "//":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        elif c == ",":
+            j = i + 1
+            while j < n and text[j] in " \t\r\n":
+                j += 1
+            if not (j < n and text[j] in "}]"):
+                out.append(c)
+        else:
+            out.append(c)
+        i += 1
+    try:
+        return json.loads("".join(out))
+    except json.JSONDecodeError as e:
+        sys.exit(f"ERROR in data.json, line {e.lineno}: {e.msg}. Check for a missing or extra quotation mark or comma near that line. "
+                 "Every value needs quotation marks, and lines must end with a comma except the last one in a block.")
+
+
+def check_data(d: dict) -> None:
+    for k in ("first_name", "last_name", "phone", "email"):
+        if not str(d.get(k, "")).strip():
+            sys.exit(f'ERROR in data.json: "{k}" is empty. Please fill it in.')
+    if "@" not in d["email"]:
+        sys.exit('ERROR in data.json: "email" must contain an @ sign.')
+    li = d.get("linkedin", "")
+    if li and not li.startswith("https://"):
+        sys.exit('ERROR in data.json: "linkedin" must start with https://')
+    for k, v in (d.get("colors") or {}).items():
+        if v and not re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", str(v).strip()):
+            sys.exit(f'ERROR in data.json: colour "{k}" must look like #0E0F12 (a # and 3 or 6 letters/digits).')
+
+
 def main() -> None:
     if len(sys.argv) > 1:
         foto_zuschneiden(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None)
@@ -196,7 +243,8 @@ def main() -> None:
             if f.suffix.lower() in (".jpg", ".jpeg", ".png"):
                 foto_zuschneiden(f)
                 break
-    daten = json.loads((HIER / "data.json").read_text(encoding="utf-8"))
+    daten = lenient_json((HIER / "data.json").read_text(encoding="utf-8"))
+    check_data(daten)
     VCF.write_bytes(vcard_bauen(daten).encode("utf-8"))
     seite_bauen(daten)
     print(f"{VCF.name}: {VCF.stat().st_size // 1024} KB, photo: {'yes' if FOTO.exists() else 'no'}")

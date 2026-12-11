@@ -1,13 +1,52 @@
+// ============================================================================
+//  YOUR CARD SETTINGS. Change the text between the quotation marks, then
+//  press "Commit changes". Your card updates in about one minute.
+//
+//  RULES (important):
+//   1. Lines starting with // are explanations. They are ignored. Leave them.
+//   2. Keep the quotation marks "like this" around every value.
+//   3. Keep the comma at the end of each line, except the last line of a block.
+//   4. Do not rename the words on the left (first_name, phone, ...).
+//   5. If something breaks, the "Actions" tab shows a red cross and a message
+//      with the line number. Fix that line and commit again.
+// ============================================================================
 {
+  // Your first name, shown large on the card and saved in the contact.
   "first_name": "Kayleanah",
+
+  // Your last name (can have several words).
   "last_name": "de Cuba",
+
+  // Optional small line under your name, e.g. your job title.
+  // Leave it as "" (two quotation marks) if you want no line at all.
   "title": "",
+
+  // Your phone number. Write it the way you like to read it, with the country
+  // code, e.g. "+31 6 12345678". The Call button and the saved contact use it.
   "phone": "+31 6 87092835",
+
+  // Your email address. Must contain an @ sign.
   "email": "kayle.decuba@gmail.com",
+
+  // Link to your LinkedIn profile. Must start with https://
+  // Leave it as "" to hide the LinkedIn button.
   "linkedin": "https://www.linkedin.com/in/kayleanah-d-347830297/",
+
+  // Optional text saved in the contact's notes field (lines of text).
+  // Leave it as [] for no note. Example: ["Marketing", "Amsterdam"]
   "note": [],
+
+  // Colours of the card. A colour is a # followed by 6 letters/digits.
+  //  "background" = the page, "text" = names and buttons.
+  //  Dark card:  background "#0E0F12"  and text "#EDEEF0"
+  //  Light card: background "#F4EFE9"  and text "#2B2118"
+  // Search the web for "colour picker" to find other codes.
   "colors": {
     "background": "#0E0F12",
     "text": "#EDEEF0"
   }
+
+  // PHOTO: upload a picture named photo.jpg (or photo.png) into the main
+  // folder. DOCUMENTS: put files and folders into the folder "documents".
+  // Neither needs any change in this file.
 }
