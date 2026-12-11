@@ -274,10 +274,14 @@ def main() -> None:
     if len(sys.argv) > 1:
         foto_zuschneiden(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None)
     else:
-        for f in sorted(HIER.glob("photo.*")):
-            if f.suffix.lower() in (".jpg", ".jpeg", ".png"):
-                foto_zuschneiden(f)
-                break
+        # A new photo.jpg / photo.jpeg / photo.png in the main folder becomes the card photo
+        # (cropped copy in profil.jpg). The uploaded file is removed afterwards, so the next
+        # upload is always the only one and can never be ignored because of an older file.
+        neue = [f for f in sorted(HIER.glob("photo.*")) if f.suffix.lower() in (".jpg", ".jpeg", ".png")]
+        if neue:
+            foto_zuschneiden(neue[0])
+            for f in neue:
+                f.unlink()
     daten = lenient_json((HIER / "data.json").read_text(encoding="utf-8"))
     check_data(daten)
     VCF.write_bytes(vcard_bauen(daten).encode("utf-8"))
