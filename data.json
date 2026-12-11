@@ -12,14 +12,14 @@
 // ============================================================================
 {
   // Your first name, shown large on the card and saved in the contact.
-  "first_name": "Kayleanah",
+  "first_name": "Kayleanah Testing",
 
   // Your last name (can have several words).
   "last_name": "de Cuba",
 
   // Optional small line under your name, e.g. your job title.
   // Leave it as "" (two quotation marks) if you want no line at all.
-  "title": "",
+  "title": "Business Student",
 
   // Your phone number. Write it the way you like to read it, with the country
   // code, e.g. "+31 6 12345678". The Call button and the saved contact use it.
