@@ -5,7 +5,7 @@
   python3 build.py FOTO.jpg                 # crop a centred square from the photo, then rebuild
   python3 build.py FOTO.jpg X:Y:KANTE       # own square (pixels in the original)
 
-Cropping uses ffmpeg (square, 480 px, JPEG).
+Cropping uses Pillow (square, 480 px, JPEG); ffmpeg is the fallback if Pillow is not installed.
 """
 import base64
 import html
@@ -23,13 +23,31 @@ VCF = HIER / "kayleanah-de-cuba.vcf"
 MAX_FOTO_BYTES = 80_000
 
 
-def foto_zuschneiden(quelle: Path, ausschnitt: str | None = None) -> None:
+def _zuschneiden_pillow(quelle: Path, ausschnitt: str | None) -> None:
+    """Square crop, 480 px JPEG, with Pillow (also turns phone photos upright using their EXIF note)."""
+    from PIL import Image, ImageOps
+
+    bild = ImageOps.exif_transpose(Image.open(quelle)).convert("RGB")
+    if ausschnitt:
+        x, y, kante = (int(v) for v in ausschnitt.split(":"))
+    else:
+        kante = min(bild.size)
+        x, y = (bild.width - kante) // 2, (bild.height - kante) // 2
+    bild = bild.crop((x, y, x + kante, y + kante)).resize((480, 480), Image.LANCZOS)
+    # lower the quality step by step until the photo is small enough for the contact file
+    for q in (92, 85, 78, 70, 60):
+        bild.save(FOTO, "JPEG", quality=q)
+        if FOTO.stat().st_size <= MAX_FOTO_BYTES:
+            break
+    bild.resize((180, 180), Image.LANCZOS).save(ICON, "PNG")
+
+
+def _zuschneiden_ffmpeg(quelle: Path, ausschnitt: str | None) -> None:
     if ausschnitt:
         x, y, kante = ausschnitt.split(":")
         quadrat = f"crop={kante}:{kante}:{x}:{y}"
     else:
         quadrat = "crop='min(iw,ih)':'min(iw,ih)'"
-    # lower the quality step by step until the photo is small enough for the contact file
     for q in (3, 5, 7, 9, 12):
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", str(quelle),
@@ -38,12 +56,20 @@ def foto_zuschneiden(quelle: Path, ausschnitt: str | None = None) -> None:
         )
         if FOTO.stat().st_size <= MAX_FOTO_BYTES:
             break
-    FOTO.write_bytes(jpeg_bereinigen(FOTO.read_bytes()))
     subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(FOTO),
-         "-vf", "scale=180:180", str(ICON)],
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(FOTO), "-vf", "scale=180:180", str(ICON)],
         check=True,
     )
+
+
+def foto_zuschneiden(quelle: Path, ausschnitt: str | None = None) -> None:
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        _zuschneiden_ffmpeg(quelle, ausschnitt)  # fallback when Pillow is not installed
+    else:
+        _zuschneiden_pillow(quelle, ausschnitt)
+    FOTO.write_bytes(jpeg_bereinigen(FOTO.read_bytes()))
     print(f"profil.jpg: {FOTO.stat().st_size // 1024} KB")
 
 
