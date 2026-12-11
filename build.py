@@ -113,6 +113,38 @@ def vcard_bauen(d: dict) -> str:
 ORDNER = HIER / "documents"
 
 
+SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+SERIF = '"Times New Roman", Georgia, serif'
+# name in data.json (lower case) -> (CSS name, font files folder prefix, fallback)
+FONTS = {
+    "classic": None,  # the original look: Crimson Pro for the name, phone system font for the rest
+    "playfair display": ("Playfair Display", "playfair-display", SERIF),
+    "lora": ("Lora", "lora", SERIF),
+    "inter": ("Inter", "inter", SANS),
+    "montserrat": ("Montserrat", "montserrat", SANS),
+    "poppins": ("Poppins", "poppins", SANS),
+}
+
+
+def schrift(wahl: str):
+    """Returns the HTML pieces for the chosen font: (preload, @font-face, name font, body font)."""
+    f = FONTS[(wahl or "classic").strip().lower()]
+    if f is None:
+        return (
+            '<link rel="preload" href="fonts/crimson-pro.woff2" as="font" type="font/woff2" crossorigin>',
+            '@font-face { font-family: "Crimson Pro"; src: url("fonts/crimson-pro.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }',
+            f'"Crimson Pro", {SERIF}',
+            SANS,
+        )
+    name, datei, fallback = f
+    faces = "\n  ".join(
+        f'@font-face {{ font-family: "{name}"; src: url("fonts/{datei}-{w}.woff2") format("woff2"); font-weight: {w}; font-display: swap; }}'
+        for w in (400, 500, 600)
+    )
+    fam = f'"{name}", {fallback}'
+    return (f'<link rel="preload" href="fonts/{datei}-500.woff2" as="font" type="font/woff2" crossorigin>', faces, fam, fam)
+
+
 def hexfarbe(wert, standard: str) -> str:
     """Accepts colours like #aabbcc or #abc; anything else falls back to the default."""
     w = str(wert or "").strip()
@@ -183,7 +215,8 @@ def seite_bauen(d: dict) -> None:
     fg = hexfarbe(farben.get("text"), "#EDEEF0")
     rgb = ", ".join(str(int(fg[i:i + 2], 16)) for i in (1, 3, 5))
     t = re.sub(r"<!--KARTE-START-->.*?<!--KARTE-ENDE-->", lambda _: block, t, flags=re.S)
-    for k, v in {"<!--NAME-->": n, "<!--INITIALS-->": html.escape(initialen), "<!--BG-->": bg, "<!--FG-->": fg, "<!--FGRGB-->": rgb, "<!--BGRAW-->": bg[1:], "<!--FGRAW-->": fg[1:]}.items():
+    vor, face, kopf, rumpf = schrift(d.get("font"))
+    for k, v in {"<!--FONTPRELOAD-->": vor, "<!--FONTFACE-->": face, "<!--FONTHEAD-->": kopf, "<!--FONTBODY-->": rumpf, "<!--NAME-->": n, "<!--INITIALS-->": html.escape(initialen), "<!--BG-->": bg, "<!--FG-->": fg, "<!--FGRGB-->": rgb, "<!--BGRAW-->": bg[1:], "<!--FGRAW-->": fg[1:]}.items():
         t = t.replace(k, v)
     (HIER / "index.html").write_text(t, encoding="utf-8")
 
@@ -230,6 +263,8 @@ def check_data(d: dict) -> None:
     li = d.get("linkedin", "")
     if li and not li.startswith("https://"):
         sys.exit('ERROR in data.json: "linkedin" must start with https://')
+    if str(d.get("font") or "classic").strip().lower() not in FONTS:
+        sys.exit('ERROR in data.json: "font" must be one of: ' + ", ".join(FONTS) + ".")
     for k, v in (d.get("colors") or {}).items():
         if v and not re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", str(v).strip()):
             sys.exit(f'ERROR in data.json: colour "{k}" must look like #0E0F12 (a # and 3 or 6 letters/digits).')

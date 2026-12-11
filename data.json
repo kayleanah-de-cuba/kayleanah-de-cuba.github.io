@@ -44,7 +44,17 @@
   "colors": {
     "background": "#0E0F12",
     "text": "#EDEEF0"
-  }
+  },
+
+  // FONT: the letter style of the whole card. Choose exactly one of these
+  // (keep the quotation marks, upper/lower case does not matter):
+  //   "Classic"           elegant serif name (the original look)
+  //   "Playfair Display"  stylish serif, high contrast
+  //   "Lora"              soft, friendly serif
+  //   "Inter"             clean modern sans-serif
+  //   "Montserrat"        wide, geometric sans-serif
+  //   "Poppins"           round, friendly sans-serif
+  "font": "Classic"
 
   // PHOTO: upload a picture named photo.jpg (or photo.png) into the main
   // folder. DOCUMENTS: put files and folders into the folder "documents".
